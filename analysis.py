@@ -18,8 +18,21 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 REVISED = {"R-14": 53, "R-27": 45}
 REFERENCE_RUNTIME = 45  # R-27 revised value, note says "no change"
 
+def _trips_path():
+    # Repo ships without data/ (bundle is Cityflo's). Accept, in order:
+    # $CITYFLO_TRIPS_CSV, ./data/trips.csv, ./trips.csv next to this file.
+    candidates = [os.environ.get("CITYFLO_TRIPS_CSV"),
+                  os.path.join(BASE, "data", "trips.csv"),
+                  os.path.join(BASE, "trips.csv")]
+    for c in candidates:
+        if c and os.path.exists(c):
+            return c
+    raise FileNotFoundError(
+        "trips.csv not found: put the bundle file at data/trips.csv "
+        "(or ./trips.csv), or set CITYFLO_TRIPS_CSV=/path/to/trips.csv")
+
 def _load():
-    with open(os.path.join(BASE, "data", "trips.csv"), newline="") as f:
+    with open(_trips_path(), newline="") as f:
         return list(csv.DictReader(f))
 
 def _lateness(row, basis="primary"):
@@ -34,9 +47,15 @@ def _lateness(row, basis="primary"):
     if runtime <= 10:
         return None, "impossible_runtime"
     sched = int(row["scheduled_runtime_min"])
-    if basis == "primary" and row["route"] in REVISED:
+    eff = row["scheduled_departure"][:10] >= "2026-08-05"
+    if basis in ("primary", "delta") and row["route"] in REVISED:
+        sched += REVISED[row["route"]] - REFERENCE_RUNTIME
+    elif basis == "delta_effective" and row["route"] in REVISED and eff:
         sched += REVISED[row["route"]] - REFERENCE_RUNTIME
     elif basis == "flat" and row["route"] in REVISED:
+        sched = REVISED[row["route"]]
+    elif (basis == "literal_4xx_effective" and row["route"] in REVISED
+          and row["vehicle_series"].startswith("4") and eff):
         sched = REVISED[row["route"]]
     return runtime - sched, None
 
@@ -82,7 +101,10 @@ def route_stats(basis="primary"):
     return out, dict(excluded), len(rows)
 
 def verdict(s):
-    if s["route"] == "R-35":
+    # General incident rule (not route-hardcoded): one extreme day,
+    # normal other days. R-35 is the only route it fires on this week.
+    dm = sorted(s["daily_median_min"], reverse=True)
+    if dm and dm[0] >= 20 and (len(dm) < 2 or dm[1] <= 3):
         return "Incident day, not persistently late"
     if (s["trimmed_mean_min"] >= 3.5 and s["median_min"] >= 4
             and s["days_median_at_least_3"] >= 5):
@@ -105,7 +127,8 @@ def verdicts():
 
 def sensitivity():
     result = {}
-    for basis in ("primary", "export", "flat"):
+    for basis in ("primary", "export", "flat", "delta_effective",
+                  "literal_4xx_effective"):
         stats, _, _ = route_stats(basis)
         result[basis] = {s["route"]: {"median_min": s["median_min"],
                                       "trimmed_mean_min": s["trimmed_mean_min"]}
@@ -125,3 +148,77 @@ def data_quality():
             "tz_corrected": [r["trip_id"] for r in rows if r["tz_offset"] == "+00:00"],
             "note": "No rider phone or complaint fields exist in the bundle; "
                     "none are emitted."}
+
+
+def _values(route, exclude_day=None, rows=None):
+    out = []
+    for r in (rows if rows is not None else _load()):
+        if r["route"] != route:
+            continue
+        if exclude_day and r["scheduled_departure"][:10] == exclude_day:
+            continue
+        late, _ = _lateness(r)
+        if late is not None:
+            out.append(late)
+    return out
+
+def robustness(reps=2000, seed=7):
+    """Debrief / fresh-slice defence: leave-one-day-out ranking,
+    bootstrap top-three stability among contenders, threshold sweep.
+    Deterministic (fixed seed). Incident-day routes excluded from the
+    persistent ranking in every slice, same rule as the verdict."""
+    rows = _load()
+    days = sorted({r["scheduled_departure"][:10] for r in rows})
+    stats, _, _ = route_stats("primary")
+    incident = [s["route"] for s in stats
+                if verdict(s).startswith("Incident")]
+    routes = [s["route"] for s in stats if s["route"] not in incident]
+    lodo = {}
+    for d in days:
+        scored = sorted(((round(_trimmed_mean(_values(rt, d, rows)), 2), rt)
+                         for rt in routes), reverse=True)
+        lodo[d] = [rt for _, rt in scored[:4]]
+    contenders = ["R-33", "R-26", "R-37", "R-31", "R-17"]
+    data = {rt: _values(rt, rows=rows) for rt in contenders}
+    rng = random.Random(seed); first = Counter(); top3 = Counter()
+    for _ in range(reps):
+        scores = {rt: _trimmed_mean([rng.choice(data[rt])
+                                     for _ in data[rt]]) for rt in contenders}
+        order = sorted(scores, key=scores.get, reverse=True)
+        first[order[0]] += 1
+        for rt in order[:3]:
+            top3[rt] += 1
+    sweep = {}
+    for gate in (3.0, 3.5, 4.0):
+        sweep[str(gate)] = [s["route"] for s in sorted(
+            stats, key=lambda x: -x["trimmed_mean_min"])
+            if s["route"] not in incident
+            and s["trimmed_mean_min"] >= gate and s["median_min"] >= 4
+            and s["days_median_at_least_3"] >= 5]
+    return {"incident_excluded": incident,
+            "leave_one_day_out_top4": lodo,
+            "bootstrap_reps": reps, "bootstrap_seed": seed,
+            "bootstrap_first_share": {k: round(v / reps, 3)
+                                      for k, v in first.items()},
+            "bootstrap_top3_share": {k: round(v / reps, 3)
+                                     for k, v in top3.items()},
+            "late_gate_trimmed_mean_sweep": sweep}
+
+def verify():
+    """Reproducibility invariants a stranger can re-run."""
+    rows = _load(); stats, excluded, total = route_stats("primary")
+    used = sum(s["n_used"] for s in stats)
+    checks = {
+        "rows_accounted": used + sum(excluded.values()) == total,
+        "routes": len(stats),
+        "worst_three": verdicts()["worst_three"],
+        "incident_routes": [s["route"] for s in stats
+                            if verdict(s).startswith("Incident")],
+        "no_private_fields": not any(
+            k in rows[0] for k in ("phone", "complaint", "rider")),
+        "deterministic_ci_seed": 11,
+    }
+    checks["all_passed"] = bool(checks["rows_accounted"]
+                                and checks["routes"] == 40
+                                and checks["no_private_fields"])
+    return checks

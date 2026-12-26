@@ -18,6 +18,12 @@ TOOLS = [
     {"name": "data_quality",
      "description": "Excluded/corrected row counts with example trip ids.",
      "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "robustness",
+     "description": "Leave-one-day-out top4, bootstrap top-three stability, Late-gate threshold sweep. Debrief/fresh-slice defence.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "verify",
+     "description": "Reproducibility invariants: rows accounted, route count, worst three, incident routes, no private fields.",
+     "inputSchema": {"type": "object", "properties": {}}},
     {"name": "sensitivity",
      "description": "R-14/R-27/R-33/R-35 under primary (REC-114 delta), export, and flat revised bases.",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -40,6 +46,10 @@ def call_tool(name, args):
         return match[0]
     if name == "data_quality":
         return analysis.data_quality()
+    if name == "robustness":
+        return analysis.robustness()
+    if name == "verify":
+        return analysis.verify()
     if name == "sensitivity":
         return analysis.sensitivity()
     raise ValueError(f"unknown tool {name!r}")

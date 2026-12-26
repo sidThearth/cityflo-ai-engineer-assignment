@@ -99,6 +99,22 @@ route in the fleet. That distinction must be said out loud in the review.
   lateness, clearing R-14 costs riders roughly 944 trip-minutes of delay that
   nobody owns. Priya pays either way in credibility, which is why both bases
   are in the sensitivity tool output.
+- **Scope audit (the hole Priya will be poked on):** REC-114 says "4xx
+  vehicle series" and `schedule_v2.csv` is effective 2026-08-05, yet R-14
+  trips carry vehicle_series 14 and R-27 carry 27 all week; the only 40
+  series route is R-40, which is not in schedule_v2. Read literally
+  (4xx + effective date), REC-114 changes nothing and R-14 is worst in
+  fleet (median 8, trimmed mean 7.90). Read as delta from 2026-08-05 only,
+  R-14 median is 2, trimmed mean 2.12, Borderline at worst, still not
+  worst-three. Read as flat revised runtime, R-14 median 0 but R-27,
+  marked "no change", jumps to median 5 / trimmed mean 4.03. Primary
+  delta-all-week is the only reading under which both schedule rows mean
+  what their notes say, and the data backs it: R-14 actual runtime is
+  scheduled +8 in every scheduled-runtime bucket (35 to 55), pre and post
+  2026-08-05 alike, so the +8 is a timetable offset, not a Wednesday
+  change. All five bases are in the `sensitivity` tool. If the review
+  insists on the literal scope, say so and R-14 replaces R-37 in the
+  worst three; do not quietly keep both stories.
 - **What would change my mind:** Ops confirming in writing that 53 and 45 are
   absolute per-trip runtimes regardless of the export's scheduled runtime, or
   that the +8 anchor is wrong. Then R-14 stays cleared on median but R-27
@@ -187,6 +203,50 @@ route in the fleet. That distinction must be said out loud in the review.
   their privacy. That trade is signed off and not mine to reopen.
 - **What would change my mind:** A revised signed directive. Nothing in the
   data would.
+
+## Why the worst three survive a fight
+
+- **Gap, not just order:** trimmed means R-33 5.42, R-26 4.52, R-37 4.27,
+  then R-31 3.73, then R-17 2.87. The R-37 to R-31 gap (0.54) and R-31 to
+  R-17 gap (0.86) are larger than the R-26 to R-37 gap (0.25), so the
+  honest claim is "R-33 first, R-26/R-37 next in some order, R-31 fourth",
+  not false precision inside the three.
+- **Bootstrap (2,000 resamples, seed 7, `robustness` tool):** among the
+  five contenders R-33 is top-three in 100% of resamples and first in
+  93.2%; R-26 top-three 95.5%; R-37 84.8%; R-31 19.2%; R-17 0.5%. So
+  R-37 vs R-31 is the only live boundary, and it is roughly 4-to-1.
+- **Leave-one-day-out:** deleting any single day, the top three are still
+  R-33, R-26, R-37 (R-26/R-37 swap only when 2026-08-09 is deleted) and
+  R-31 is fourth every time. No single day, including incident Wednesday,
+  creates the ranking. That is the fresh-slice answer: the tool re-ranks
+  a held-out slice with the same rules, incident rule included, instead
+  of remembering route names. The incident rule is general (one daily
+  median >= 20, next-best day <= 3), not hardcoded to R-35.
+- **Threshold sweep:** Late gate trimmed mean 3.0, 3.5 or 4.0 (median and
+  day gates held) gives the same worst three; at 4.0 R-31 drops out and
+  nothing enters. The ranking is not tuned to the gate.
+- **R-31 vs R-17 borderline, sized:** R-31 median 4, daily medians
+  3.5/5.5/3.5/4/3.5/3/2 (6/7 days >= 3), 37 trips over 5 min of 112.
+  R-17 median 3, daily medians 4/2/2/3/6/1/4 (4/7), 41 over 5 of 147.
+  R-17 hurts more riders in count, R-31 is late more reliably per trip.
+  For a depot incentive judged per route, persistence wins; for a refund
+  queue judged per rider, R-17's 41 trips should be paid first. Both
+  statements are in the record so Priya is not trapped by one metric.
+- **Debrief protocol for a fresh slice:** drop the new `trips.csv` in
+  `data/`, run `verify` (rows accounted, 40 routes, no private fields),
+  then `route_verdicts`, `robustness`, `sensitivity`. If a new constraint
+  arrives (e.g. peak-only, passenger weighting, literal REC-114 scope),
+  it changes the basis or gate in one named place and the sensitivity /
+  sweep outputs show who moves before any verdict is reissued.
+
+## Reproducibility
+
+Deterministic: bootstrap CIs seed 11, robustness seed 7, stdlib only.
+`python3 test_client.py` drives the MCP server over JSON-RPC and asserts
+worst-three, exclusions (24 + 18), tz correction, incident rule,
+leave-one-day-out stability and `verify` invariants (5,250 used + 42
+excluded = 5,292 rows). Repo ships without `data/`; README says where to
+place the bundle or set `CITYFLO_TRIPS_CSV`.
 
 ## Least sure call
 

@@ -4,6 +4,8 @@
     "worst_routes",
     "route_detail",
     "data_quality",
+    "robustness",
+    "verify",
     "sensitivity"
   ],
   "worst_three": [
@@ -122,7 +124,141 @@
         "median_min": 2.0,
         "trimmed_mean_min": 3.96
       }
+    },
+    "delta_effective": {
+      "R-14": {
+        "median_min": 2.0,
+        "trimmed_mean_min": 2.12
+      },
+      "R-27": {
+        "median_min": 2.0,
+        "trimmed_mean_min": 2.56
+      },
+      "R-33": {
+        "median_min": 5.0,
+        "trimmed_mean_min": 5.42
+      },
+      "R-35": {
+        "median_min": 2.0,
+        "trimmed_mean_min": 3.96
+      }
+    },
+    "literal_4xx_effective": {
+      "R-14": {
+        "median_min": 8.0,
+        "trimmed_mean_min": 7.9
+      },
+      "R-27": {
+        "median_min": 2.0,
+        "trimmed_mean_min": 2.56
+      },
+      "R-33": {
+        "median_min": 5.0,
+        "trimmed_mean_min": 5.42
+      },
+      "R-35": {
+        "median_min": 2.0,
+        "trimmed_mean_min": 3.96
+      }
     }
+  },
+  "robustness": {
+    "incident_excluded": [
+      "R-35"
+    ],
+    "leave_one_day_out_top4": {
+      "2026-08-03": [
+        "R-33",
+        "R-26",
+        "R-37",
+        "R-31"
+      ],
+      "2026-08-04": [
+        "R-33",
+        "R-26",
+        "R-37",
+        "R-31"
+      ],
+      "2026-08-05": [
+        "R-33",
+        "R-26",
+        "R-37",
+        "R-31"
+      ],
+      "2026-08-06": [
+        "R-33",
+        "R-26",
+        "R-37",
+        "R-31"
+      ],
+      "2026-08-07": [
+        "R-33",
+        "R-26",
+        "R-37",
+        "R-31"
+      ],
+      "2026-08-08": [
+        "R-33",
+        "R-26",
+        "R-37",
+        "R-31"
+      ],
+      "2026-08-09": [
+        "R-33",
+        "R-37",
+        "R-26",
+        "R-31"
+      ]
+    },
+    "bootstrap_reps": 2000,
+    "bootstrap_seed": 7,
+    "bootstrap_first_share": {
+      "R-33": 0.932,
+      "R-26": 0.051,
+      "R-37": 0.015,
+      "R-31": 0.001
+    },
+    "bootstrap_top3_share": {
+      "R-33": 1.0,
+      "R-26": 0.955,
+      "R-37": 0.848,
+      "R-31": 0.192,
+      "R-17": 0.005
+    },
+    "late_gate_trimmed_mean_sweep": {
+      "3.0": [
+        "R-33",
+        "R-26",
+        "R-37",
+        "R-31"
+      ],
+      "3.5": [
+        "R-33",
+        "R-26",
+        "R-37",
+        "R-31"
+      ],
+      "4.0": [
+        "R-33",
+        "R-26",
+        "R-37"
+      ]
+    }
+  },
+  "verify": {
+    "rows_accounted": true,
+    "routes": 40,
+    "worst_three": [
+      "R-33",
+      "R-26",
+      "R-37"
+    ],
+    "incident_routes": [
+      "R-35"
+    ],
+    "no_private_fields": true,
+    "deterministic_ci_seed": 11,
+    "all_passed": true
   },
   "assertions": "all passed"
 }

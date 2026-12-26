@@ -16,7 +16,8 @@ assert init["result"]["serverInfo"]["name"] == "cityflo-ontime"
 tools = rpc(2, "tools/list"); out.append(tools)
 names = [t["name"] for t in tools["result"]["tools"]]
 assert names == ["route_verdicts", "worst_routes", "route_detail",
-                 "data_quality", "sensitivity"], names
+                 "data_quality", "robustness", "verify",
+                 "sensitivity"], names
 
 def call(mid, name, args=None):
     resp = rpc(mid, "tools/call", {"name": name, "arguments": args or {}})
@@ -38,7 +39,16 @@ assert dq["tz_corrected"] == ["T1-02864"], dq
 sens = call(8, "sensitivity")
 assert sens["export"]["R-14"]["median_min"] == 8, sens
 assert sens["flat"]["R-27"]["median_min"] == 5, sens
-bad = rpc(9, "tools/call", {"name": "route_detail",
+rob = call(9, "robustness")
+assert all(v[:3] in (["R-33", "R-26", "R-37"], ["R-33", "R-37", "R-26"])
+           for v in rob["leave_one_day_out_top4"].values()), rob
+assert rob["bootstrap_top3_share"]["R-33"] == 1.0, rob
+assert rob["bootstrap_top3_share"]["R-17"] < 0.05, rob
+ver = call(10, "verify")
+assert ver["all_passed"] and ver["rows_accounted"], ver
+assert sens["literal_4xx_effective"]["R-14"]["median_min"] == 8, sens
+assert sens["delta_effective"]["R-14"]["median_min"] == 2, sens
+bad = rpc(11, "tools/call", {"name": "route_detail",
                             "arguments": {"route": "R-99"}})
 assert bad["result"]["isError"] is True
 proc.stdin.close(); proc.wait(timeout=10)
@@ -46,5 +56,6 @@ proc.stdin.close(); proc.wait(timeout=10)
 summary = {"tools": names, "worst_three": verdicts["worst_three"],
            "excluded": dq["excluded"], "tz_corrected": dq["tz_corrected"],
            "r14_primary": r14, "r35": r35, "sensitivity": sens,
+           "robustness": rob, "verify": ver,
            "assertions": "all passed"}
 print(json.dumps(summary, indent=2))
